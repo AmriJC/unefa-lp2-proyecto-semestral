@@ -291,7 +291,7 @@ func main() {
 	fmt.Println("=== OUTBOX POLIGLOTO: POSTGRESQL ACID -> SCYLLADB CQL ===")
 	fmt.Println("  Patron    : Transactional Outbox + CQRS (sin Dual-Write, sin 2PC)")
 	fmt.Println("  Bloqueo   : FOR UPDATE SKIP LOCKED (simulado)")
-	fmt.Println("  Consist.  : LOCAL_QUORUM en ScyllaDB (R+W>N)\n")
+	fmt.Print("  Consist.  : LOCAL_QUORUM en ScyllaDB (R+W>N)\n\n")
 
 	const subscriptionID = "a0eebc99-9c0b-4ef8-bb6d-6bb9bd380a11"
 	const totalEventos = 500

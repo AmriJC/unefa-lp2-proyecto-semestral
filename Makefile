@@ -40,7 +40,7 @@ RUSTFLAGS ?= -C link-self-contained=yes
 
 .DEFAULT_GOAL := help
 
-.PHONY: help all lab1 lab2 lab3 lab4 lab5 lab6 lab7 lab8 lab7-real lab8-real \
+.PHONY: help all lab1 lab2 lab3 lab4 lab5 lab6 lab7 lab8 \
         proto docker-up docker-down docker-ps db-init scylla-init clean
 
 help:
@@ -56,8 +56,6 @@ help:
 	@echo "  make lab6         psql: BCNF + MVCC + indices GIN/BRIN (requiere Docker)"
 	@echo "  make lab7         Go -race: benchmark CDR (simulacion local)"
 	@echo "  make lab8         Go -race: outbox poligloto (simulacion local)"
-	@echo "  make lab7-real    Benchmark contra ScyllaDB real (go mod tidy)"
-	@echo "  make lab8-real    Outbox contra PostgreSQL + ScyllaDB reales"
 	@echo "  make proto        Compila billing_bss.proto (requiere protoc)"
 	@echo "  make docker-up    Levanta PostgreSQL 16 y ScyllaDB 5.4 (RF=3)"
 	@echo "  make db-init      Aplica 01_schema + 02_auditoria en PostgreSQL"
@@ -155,20 +153,12 @@ lab7:
 	@echo "=== LAB 7: benchmark CDR 5G (simulacion local, sin Docker) ==="
 	$(GO) run -race lab7_scylladb_cql_benchmark/cmd/scylla_bench.go
 
-lab7-real:
-	@echo "=== LAB 7 REAL: benchmark contra ScyllaDB ==="
-	cd lab7_scylladb_cql_benchmark/real && $(GO) mod tidy && $(GO) run . -n 100000 -w 16
-
 # ----------------------------------------------------------------------------
 # LAB 8 — Transactional Outbox + CQRS
 # ----------------------------------------------------------------------------
 lab8:
 	@echo "=== LAB 8: outbox poligloto (simulacion local, sin Docker) ==="
 	$(GO) run -race lab8_transactional_outbox_cqrs/cmd/polyglot_outbox_worker.go
-
-lab8-real:
-	@echo "=== LAB 8 REAL: PostgreSQL 16 -> ScyllaDB 5.4 ==="
-	cd lab8_transactional_outbox_cqrs/real && $(GO) mod tidy && $(GO) run . -n 200 -w 4
 
 # ----------------------------------------------------------------------------
 # Infraestructura Docker

@@ -1,0 +1,221 @@
+openapi: 3.1.0
+info:
+  title: UNEFA TelCo/FinTech Convergent TopUp Gateway
+  version: 1.0.0
+  description: |
+    Contrato normativo de la pasarela de recargas convergentes.
+    Cumple RFC 7231 / RFC 9110 en la semantica de metodos HTTP e idempotencia.
+    Los montos financieros viajan SIEMPRE como enteros de 64 bits en centavos
+    (prohibido IEEE 754 float/double).
+servers:
+  - url: http://localhost:8080
+    description: Entorno local del laboratorio
+tags:
+  - name: TopUps
+    description: Recargas de saldo TelCo/FinTech
+
+paths:
+  /v1/topups/{transaction_id}:
+    parameters:
+      - name: transaction_id
+        in: path
+        required: true
+        description: Identificador determinista del recurso (UUID v4).
+        schema:
+          type: string
+          format: uuid
+    put:
+      tags: [TopUps]
+      summary: Ejecuta una recarga idempotente (RFC 7231 seccion 4.2.2)
+      description: |
+        PUT reemplaza de forma determinista el estado del recurso en el URI.
+        Reintentar N veces con el mismo transaction_id produce el mismo efecto
+        que una sola peticion: f(f(x)) = f(x).
+      operationId: putTopUp
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/TopUpRequest'
+      responses:
+        '201':
+          description: Recarga creada y procesada por primera vez.
+          headers:
+            Location:
+              schema:
+                type: string
+                format: uri
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/TopUpResponse'
+        '200':
+          description: Operacion ya procesada previamente (sin doble cobro).
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/TopUpResponse'
+        '400':
+          description: Peticion malformada (JSON invalido, UUID invalido).
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '409':
+          description: Conflicto de estado o llave de idempotencia en vuelo.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '422':
+          description: Violacion de invariante de dominio (MSISDN o monto invalido).
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '503':
+          description: Dependencia externa no disponible.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+    get:
+      tags: [TopUps]
+      summary: Consulta el estado de una recarga
+      description: |
+        GET es seguro e idempotente (RFC 7231 secciones 4.2.1 y 4.2.2): no muta
+        el recurso y puede repetirse sin efectos secundarios.
+      operationId: getTopUp
+      responses:
+        '200':
+          description: Estado actual de la transaccion.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/TopUpResponse'
+        '404':
+          description: La transaccion no existe.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+
+  /v1/topups:
+    post:
+      tags: [TopUps]
+      summary: Crea una recarga NO idempotente por naturaleza (exige Idempotency-Key)
+      description: |
+        POST no es idempotente segun RFC 7231 seccion 4.2.2. Para evitar cobros
+        dobles ante timeouts de red, el cliente DEBE enviar una cabecera
+        Idempotency-Key en formato UUID v4. El servidor devuelve la respuesta
+        original si la llave ya fue procesada.
+      operationId: postTopUp
+      parameters:
+        - name: Idempotency-Key
+          in: header
+          required: true
+          description: UUID v4 unico por intencion de cobro.
+          schema:
+            type: string
+            format: uuid
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/TopUpRequest'
+      responses:
+        '201':
+          description: Recarga creada.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/TopUpResponse'
+        '200':
+          description: Reintento idempotente; se devuelve el resultado original.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/TopUpResponse'
+        '400':
+          description: Falta la cabecera Idempotency-Key o el JSON es invalido.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '409':
+          description: La llave esta siendo procesada por otra peticion en vuelo.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '422':
+          description: Violacion de invariante de dominio.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+
+components:
+  schemas:
+    TopUpRequest:
+      type: object
+      additionalProperties: false
+      required: [msisdn, amount_cents, currency]
+      properties:
+        msisdn:
+          type: string
+          description: Numero internacional bajo ITU-T E.164.
+          pattern: '^\+[1-9]\d{6,14}$'
+          examples: ['+584144150522']
+        amount_cents:
+          type: integer
+          format: int64
+          description: Monto en centavos. Entero estricto, nunca float.
+          minimum: 100
+          examples: [1500]
+        currency:
+          type: string
+          description: Codigo ISO 4217 soportado. Determina la moneda del agregado.
+          enum: [VES, USD]
+
+    TopUpResponse:
+      type: object
+      required: [transaction_id, msisdn, amount_cents, currency, status, created_at]
+      properties:
+        transaction_id:
+          type: string
+          format: uuid
+        msisdn:
+          type: string
+          pattern: '^\+[1-9]\d{6,14}$'
+        amount_cents:
+          type: integer
+          format: int64
+          minimum: 100
+        currency:
+          type: string
+          enum: [VES, USD]
+        status:
+          type: string
+          enum: [PENDIENTE, APROBADA, RECHAZADA]
+        created_at:
+          type: string
+          format: date-time
+        updated_at:
+          type: string
+          format: date-time
+
+    ErrorResponse:
+      type: object
+      required: [code, message]
+      properties:
+        code:
+          type: string
+          examples: [DOMAIN_INVARIANT_VIOLATION]
+        message:
+          type: string
+        details:
+          type: object
+          additionalProperties: true

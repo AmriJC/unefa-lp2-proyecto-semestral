@@ -1,0 +1,105 @@
+// ============================================================================
+// lab5_ddd_grpc_y_resiliencia/proto/billing_bss.proto
+//
+// Contrato binario gRPC / Protocol Buffers v3 del BSS convergente.
+// Compilacion de referencia:
+//   protoc --go_out=. --go-grpc_out=. proto/billing_bss.proto
+//
+// Reglas del contrato:
+//   - Todo importe financiero es int64 en centavos (prohibido float/double).
+//   - Toda peticion lleva idempotency_key (UUID v4) para reintentos seguros.
+//   - Los tags 1..15 usan Varint de 1 byte (campos calientes).
+// ============================================================================
+
+syntax = "proto3";
+
+package unefa.telco.bss.v1;
+
+option go_package = "github.com/unefa-lp2/bss-convergente/internal/adapters/grpc/pb;bsspb";
+
+// ---------------------------------------------------------------------------
+// Enumeraciones finitas del dominio
+// ---------------------------------------------------------------------------
+
+enum SubscriptionStatus {
+  SUBSCRIPTION_STATUS_UNSPECIFIED = 0;
+  SUBSCRIPTION_STATUS_PROVISIONED = 1;
+  SUBSCRIPTION_STATUS_ACTIVE      = 2;
+  SUBSCRIPTION_STATUS_SUSPENDED   = 3;
+  SUBSCRIPTION_STATUS_TERMINATED  = 4;
+  SUBSCRIPTION_STATUS_COMPENSATED = 5;
+}
+
+enum BillingResultCode {
+  BILLING_RESULT_CODE_UNSPECIFIED      = 0;
+  BILLING_RESULT_CODE_APPROVED         = 1;
+  BILLING_RESULT_CODE_REJECTED         = 2;
+  BILLING_RESULT_CODE_INSUFFICIENT_FUNDS = 3;
+  BILLING_RESULT_CODE_INVALID_MSISDN   = 4;
+  BILLING_RESULT_CODE_DUPLICATE        = 5;
+  BILLING_RESULT_CODE_UPSTREAM_TIMEOUT = 6;
+}
+
+// ---------------------------------------------------------------------------
+// Unary RPC: autorizacion y cobro de una sesion de datos 5G
+// ---------------------------------------------------------------------------
+
+message AuthorizeAndChargeDataSessionRequest {
+  string idempotency_key       = 1;  // UUID v4 obligatorio (RFC 7231 / gRPC retries)
+  string transaction_id        = 2;  // ID determinista de la transaccion
+  string subscription_id       = 3;  // Raiz de agregado Suscripcion5G (UUID)
+  string msisdn                = 4;  // ITU-T E.164: ^\+[1-9]\d{6,14}$
+  string imsi                  = 5;  // ITU-T E.212: 15 digitos
+  int64  amount_cents          = 6;  // Centavos, int64, jamas float64
+  uint64 quota_megabytes       = 7;  // Cupo 5G a aprovisionar en el OCS
+  string currency              = 8;  // ISO 4217: USD, VES
+  int64  requested_at_unix_ms  = 9;  // Marca temporal UTC del cliente
+  string cell_5g_id            = 10; // Radiobase que origina la sesion
+  bool   roaming               = 11;
+}
+
+message AuthorizeAndChargeDataSessionResponse {
+  string             transaction_id     = 1;
+  SubscriptionStatus current_status     = 2;
+  int64              remaining_balance  = 3;  // Centavos restantes
+  uint64             active_quota_mb    = 4;
+  BillingResultCode  result_code        = 5;
+  string             message            = 6;
+  int64              processed_at_utc   = 7;  // Unix epoch en milisegundos
+  string             invoice_id         = 8;
+}
+
+// ---------------------------------------------------------------------------
+// Server-Side Streaming RPC: telemetria CDR en tiempo real
+// ---------------------------------------------------------------------------
+
+message TelemetryStreamRequest {
+  string subscription_id = 1;
+  string msisdn          = 2;
+  string idempotency_key = 3;
+  uint32 max_events      = 4;
+}
+
+message CellTelemetryEvent {
+  string session_id           = 1;
+  string msisdn               = 2;
+  string cell_5g_id           = 3;
+  uint64 consumed_megabytes   = 4;
+  sint64 delta_cents          = 5;  // ZigZag: ajustes positivos y negativos
+  int64  event_at_unix_ms     = 6;
+  bool   critical_latency     = 7;
+}
+
+// ---------------------------------------------------------------------------
+// Servicio gRPC sobre HTTP/2 (multiplexacion de streams + HPACK)
+// ---------------------------------------------------------------------------
+
+service ConvergentBillingService {
+  // Unary RPC de ultra-baja latencia: autoriza, debita y aprovisiona.
+  rpc AuthorizeAndChargeDataSession (AuthorizeAndChargeDataSessionRequest)
+      returns (AuthorizeAndChargeDataSessionResponse);
+
+  // Server-Side Streaming: el servidor empuja eventos CDR al cliente.
+  rpc StreamCellTelemetryEvents (TelemetryStreamRequest)
+      returns (stream CellTelemetryEvent);
+}

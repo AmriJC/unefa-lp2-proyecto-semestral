@@ -1,0 +1,152 @@
+# ============================================================================
+# docker-compose.yml — Orquestacion local del 2do corte
+#
+#   PostgreSQL 16  -> esquema BCNF + outbox_events (lab6)
+#   ScyllaDB 5.4   -> cluster de 3 nodos, DC dc_guacara, RF=3 (lab7)
+#   scylla-init    -> aplica esquema_telco_5g.cql una sola vez
+#
+# Uso:
+#   docker compose up -d
+#   docker compose ps
+#   docker compose logs -f scylla-init
+#   docker compose down          # conserva volumenes
+#   docker compose down -v       # borra datos (reset total)
+# ============================================================================
+
+name: unefa-lp2
+
+services:
+  # --------------------------------------------------------------------------
+  # PostgreSQL 16: el esquema BCNF se aplica automaticamente la primera vez
+  # que se crea el volumen pgdata.
+  # --------------------------------------------------------------------------
+  postgres:
+    image: postgres:16-alpine
+    container_name: postgres-unefa
+    environment:
+      POSTGRES_USER: postgres
+      POSTGRES_PASSWORD: postgres
+      POSTGRES_DB: unefa_bss
+      TZ: UTC
+      PGTZ: UTC
+    ports:
+      - "5432:5432"
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+      - ./lab6_postgresql_bcnf_mvcc_indices/01_schema_bcnf_y_outbox.sql:/docker-entrypoint-initdb.d/01_schema_bcnf_y_outbox.sql:ro
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U postgres -d unefa_bss"]
+      interval: 5s
+      timeout: 5s
+      retries: 20
+    restart: unless-stopped
+
+  # --------------------------------------------------------------------------
+  # Cluster ScyllaDB: 3 nodos en el datacenter dc_guacara para poder usar
+  # NetworkTopologyStrategy con replication_factor = 3 y LOCAL_QUORUM.
+  # --------------------------------------------------------------------------
+  scylla-node1:
+    image: scylladb/scylla:5.4
+    container_name: scylla-node1
+    hostname: scylla-node1
+    command:
+      - --seeds=scylla-node1
+      - --broadcast-address=scylla-node1
+      - --smp=1
+      - --memory=750M
+      - --overprovisioned=1
+      - --dc=dc_guacara
+      - --rack=rack1
+    ports:
+      - "9042:9042"
+    volumes:
+      - scylla1:/var/lib/scylla
+    healthcheck:
+      test: ["CMD-SHELL", "nodetool status | grep -q '^UN'"]
+      interval: 10s
+      timeout: 10s
+      retries: 30
+      start_period: 90s
+    restart: unless-stopped
+
+  scylla-node2:
+    image: scylladb/scylla:5.4
+    container_name: scylla-node2
+    hostname: scylla-node2
+    command:
+      - --seeds=scylla-node1
+      - --broadcast-address=scylla-node2
+      - --smp=1
+      - --memory=750M
+      - --overprovisioned=1
+      - --dc=dc_guacara
+      - --rack=rack2
+    volumes:
+      - scylla2:/var/lib/scylla
+    depends_on:
+      scylla-node1:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD-SHELL", "nodetool status | grep -q '^UN'"]
+      interval: 10s
+      timeout: 10s
+      retries: 30
+      start_period: 90s
+    restart: unless-stopped
+
+  scylla-node3:
+    image: scylladb/scylla:5.4
+    container_name: scylla-node3
+    hostname: scylla-node3
+    command:
+      - --seeds=scylla-node1
+      - --broadcast-address=scylla-node3
+      - --smp=1
+      - --memory=750M
+      - --overprovisioned=1
+      - --dc=dc_guacara
+      - --rack=rack3
+    volumes:
+      - scylla3:/var/lib/scylla
+    depends_on:
+      scylla-node1:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD-SHELL", "nodetool status | grep -q '^UN'"]
+      interval: 10s
+      timeout: 10s
+      retries: 30
+      start_period: 90s
+    restart: unless-stopped
+
+  # --------------------------------------------------------------------------
+  # Init one-shot: espera al primer nodo y aplica el esquema CQL.
+  # Es idempotente (CREATE ... IF NOT EXISTS), por lo que puede re-ejecutarse
+  # con: docker compose run --rm scylla-init
+  # --------------------------------------------------------------------------
+  scylla-init:
+    image: scylladb/scylla:5.4
+    container_name: scylla-init
+    depends_on:
+      scylla-node1:
+        condition: service_healthy
+    volumes:
+      - ./lab7_scylladb_cql_benchmark/esquema_telco_5g.cql:/schema/esquema_telco_5g.cql:ro
+    entrypoint: ["/bin/bash", "-c"]
+    command:
+      - |
+        set -e
+        until cqlsh scylla-node1 -e "DESCRIBE KEYSPACES" >/dev/null 2>&1; do
+          echo "[scylla-init] esperando a scylla-node1..."
+          sleep 5
+        done
+        echo "[scylla-init] aplicando esquema_telco_5g.cql"
+        cqlsh scylla-node1 -f /schema/esquema_telco_5g.cql
+        echo "[scylla-init] esquema aplicado correctamente"
+    restart: "no"
+
+volumes:
+  pgdata:
+  scylla1:
+  scylla2:
+  scylla3:

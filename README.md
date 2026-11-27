@@ -98,20 +98,10 @@ unefa-lp2-proyecto-semestral/
 │   └── reporte_explain_buffers.md
 ├── lab7_scylladb_cql_benchmark/
 │   ├── esquema_telco_5g.cql
-│   ├── cmd/scylla_bench.go                # simulación local (comando exigido)
-│   └── real/                              # anexo: gocql contra el cluster
-│       ├── go.mod
-│       └── main.go
+│   └── cmd/scylla_bench.go
 └── lab8_transactional_outbox_cqrs/
-    ├── cmd/polyglot_outbox_worker.go      # simulación local (comando exigido)
-    └── real/                              # anexo: pgx/v5 + gocql reales
-        ├── go.mod
-        └── main.go
+    └── cmd/polyglot_outbox_worker.go
 ```
-
-> Las carpetas `real/` son **anexos de producción**: no sustituyen a los archivos
-> exigidos por la guía, que se ejecutan sin Docker. Se incluyen para demostrar
-> que el mismo diseño funciona contra PostgreSQL 16 y ScyllaDB 5.4 reales.
 
 ---
 
@@ -602,7 +592,7 @@ documentadas en el script.
 
 ### Laboratorio 7 — ScyllaDB 5.4: CQL Query-First y benchmark
 
-**Archivos:** `esquema_telco_5g.cql`, `cmd/scylla_bench.go`, `real/main.go`.
+**Archivos:** `esquema_telco_5g.cql`, `cmd/scylla_bench.go`.
 
 #### 7.7.1 Modelo Query-First
 
@@ -635,8 +625,7 @@ la consistencia fuerte configurable con `LOCAL_QUORUM`.
 
 `cmd/scylla_bench.go` (comando exigido) simula el anillo Murmur3 y 16 *shards*
 *thread-per-core*: no requiere Docker, mide 10.000 inserciones con 16 goroutines
-y reporta throughput + P50/P95/P99. `real/main.go` ejecuta el mismo protocolo
-contra el cluster con `gocql` (`LOCAL_QUORUM` + `TokenAwareHostPolicy`).
+y reporta throughput + P50/P95/P99.
 
 > Los valores absolutos de latencia deben medirse en el LAB 04. El SLA TelCo
 > objetivo es **P99 < 2 ms** en el cluster real; la simulación no es una prueba
@@ -646,8 +635,7 @@ contra el cluster con `gocql` (`LOCAL_QUORUM` + `TokenAwareHostPolicy`).
 
 ### Laboratorio 8 — Transactional Outbox + CQRS
 
-**Archivos:** `cmd/polyglot_outbox_worker.go`, `real/main.go`,
-`docker-compose.yml`.
+**Archivos:** `cmd/polyglot_outbox_worker.go`, `docker-compose.yml`.
 
 #### 7.8.1 El problema del Dual-Write
 
@@ -747,9 +735,7 @@ Este repositorio se construyó en un equipo sin `gcc`, `go`, `rustc`, `php`,
 3. Las validaciones de sintaxis ejecutadas en este equipo fueron:
    `node --check` para el worker de Node y `python -m py_compile` para el
    validador asíncrono. El resto de compiladores no estaba disponible.
-4. Las carpetas `real/` requieren `go mod tidy` con red para descargar `gocql`
-   y `pgx/v5`; no se versiona `go.sum` porque no se pudo resolver localmente.
-5. El laboratorio 3 entrega componentes fuente, no un scaffold completo de
+4. El laboratorio 3 entrega componentes fuente, no un scaffold completo de
    Next.js/SvelteKit, para no versionar `node_modules` ni artefactos de build.
 
 **Checklist antes de la defensa:**

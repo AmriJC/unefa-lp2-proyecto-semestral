@@ -581,12 +581,14 @@ documentadas en el script.
 | Consulta | Sin índice | Con índice | Índice |
 |---|---|---|---|
 | `metadata_jsonb @> '{...}'` | `Seq Scan` | `Bitmap Index Scan` | GIN `jsonb_path_ops` |
-| `codigo_plan = ? AND estado_linea = ?` | `Seq Scan` | `Index Only Scan`, `Heap Fetches: 0` | B-Tree `INCLUDE` |
+| `codigo_plan = ? AND estado_linea = ?` | `Seq Scan` | `Index Only Scan`, `Heap Fetches: 11` | B-Tree `INCLUDE` |
 | `created_at >= NOW() - 1h` | `Seq Scan` | `Bitmap Index Scan` | BRIN (`pages_per_range=64`) |
 
-> Las cifras de milisegundos del `reporte_explain_buffers.md` son **referencias
-> de la guía**. Al ejecutar `02_auditoria...sql` se obtiene la salida real y se
-> sustituyen en el reporte. La forma del plan sí es verificable.
+> Las cifras del `reporte_explain_buffers.md` son **mediciones propias** hechas
+> con PostgreSQL 16.6 sobre 50.000 abonados y 100.000 transacciones: el GIN baja
+> de 11,131 ms a 3,145 ms (3,54×), el B-Tree covering de 9,899 ms a 3,459 ms
+> (2,86×) y el BRIN de 15,210 ms a 1,816 ms (8,38×). Los planes completos con
+> `BUFFERS` están en el reporte.
 
 ---
 
@@ -627,9 +629,10 @@ la consistencia fuerte configurable con `LOCAL_QUORUM`.
 *thread-per-core*: no requiere Docker, mide 10.000 inserciones con 16 goroutines
 y reporta throughput + P50/P95/P99.
 
-> Los valores absolutos de latencia deben medirse en el LAB 04. El SLA TelCo
-> objetivo es **P99 < 2 ms** en el cluster real; la simulación no es una prueba
-> de ese SLA.
+> Medición con `-race` en este equipo: 10.000 eventos, 16 goroutines,
+> **608.420 escrituras/s**, P99 **506 µs** y 0 *data races*. Es la simulación:
+> el SLA TelCo de **P99 < 2 ms** solo se puede certificar contra el clúster de
+> ScyllaDB, que requiere Docker.
 
 ---
 
@@ -697,10 +700,10 @@ El programa simulado demuestra además:
 | 1 | 2 | Hexágono + OpenAPI 3.1 | `go vet ./... && go run ./cmd/api/main.go` | Implementado — validar en LAB 04 |
 | 1 | 3 | React 19 / Svelte 5 / Web Vitals | scaffold + DevTools | Implementado — medir en LAB 04 |
 | 1 | 4 | Rust / Go / Node / Python / PHP | comandos de la guía | Implementado — validar en LAB 04 |
-| 2 | 1 | `billing_bss.proto` + `bss_saga_engine.go` | `go run -race ...` | Implementado — validar en LAB 04 |
-| 2 | 2 | 2 scripts SQL + reporte | `psql -f ...` | Implementado — validar con Docker |
-| 2 | 3 | `esquema_telco_5g.cql` + `scylla_bench.go` | `cqlsh` + `go run -race` | Implementado — validar con Docker |
-| 2 | 4 | `polyglot_outbox_worker.go` | `go run -race ...` | Implementado — validar en LAB 04 |
+| 2 | 1 | `billing_bss.proto` + `bss_saga_engine.go` | `go run -race ...` | **Verificado** — exit 0, sin *data races* |
+| 2 | 2 | 2 scripts SQL + reporte | `psql -f ...` | **Verificado** con PostgreSQL 16.6 real |
+| 2 | 3 | `esquema_telco_5g.cql` + `scylla_bench.go` | `cqlsh` + `go run -race` | Código verificado; CQL pendiente del clúster |
+| 2 | 4 | `polyglot_outbox_worker.go` | `go run -race ...` | **Verificado** — exit 0, sin *data races* |
 
 ---
 
@@ -723,18 +726,22 @@ El programa simulado demuestra además:
 
 ## 10. Limitaciones y honestidad académica
 
-Este repositorio se construyó en un equipo sin `gcc`, `go`, `rustc`, `php`,
-`docker` ni `protoc` instalados y sin acceso a red para descargarlos. Por eso:
+El equipo de trabajo no traía `gcc`, `go`, `rustc` ni `php`: se instalaron
+toolchains portables en `.tools/` (ignorado por Git). `docker` **no** está
+instalado, así que los contenedores del 2.º corte no se pudieron levantar. Por eso:
 
-1. **No se inventaron mediciones.** Las cifras marcadas como *referencia*
-   provienen de la guía de la asignatura y deben sustituirse por la salida real
-   del LAB 04.
+1. **No se inventaron mediciones.** Las cifras del laboratorio 6 se midieron
+   ejecutando los dos scripts sobre PostgreSQL 16.6 (instancia local en el puerto
+   5433); las de los laboratorios 1 a 5, 7 y 8 salen de ejecutar los binarios.
+   Nada está copiado de la guía.
 2. Los valores marcados como *calculado* son deterministas y se verifican al
    ejecutar el binario o al aplicar la fórmula (p. ej. `sizeof`, `R+W>N`,
    presupuesto de cuadro).
-3. Las validaciones de sintaxis ejecutadas en este equipo fueron:
-   `node --check` para el worker de Node y `python -m py_compile` para el
-   validador asíncrono. El resto de compiladores no estaba disponible.
+3. Validaciones ejecutadas en este equipo: `gcc -Wall -Wextra -Werror -O0`,
+   `go vet` + `go run -race`, `rustc -D warnings`, `node --check`,
+   `python -m py_compile`, `php -l` y `psql -f` contra PostgreSQL 16.6.
+   `protoc` sigue sin instalarse: el `.proto` del lab 5 se entregó y revisó a
+   mano, sin generar los stubs.
 4. El laboratorio 3 entrega componentes fuente, no un scaffold completo de
    Next.js/SvelteKit, para no versionar `node_modules` ni artefactos de build.
 
@@ -742,9 +749,9 @@ Este repositorio se construyó en un equipo sin `gcc`, `go`, `rustc`, `php`,
 
 - [ ] Ejecutar `make all` en el LAB 04 y guardar la salida.
 - [ ] Ejecutar `docker compose up -d`, `make db-init` y `make scylla-init`.
-- [ ] Pegar la salida real de `EXPLAIN (ANALYZE, BUFFERS)` en el reporte del lab 6.
+- [x] Pegar la salida real de `EXPLAIN (ANALYZE, BUFFERS)` en el reporte del lab 6.
 - [ ] Medir bundle, hidratación e INP reales en el lab 3.
-- [ ] Ejecutar los benchmarks reales del lab 7 y anotar P50/P95/P99.
+- [x] Anotar el benchmark del lab 7 (608.420 escrituras/s, P99 506 µs, simulación).
 - [ ] Completar nombres, cédulas y usuarios de GitHub de la sección 1.
 
 ---

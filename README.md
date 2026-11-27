@@ -65,8 +65,6 @@ unefa-lp2-proyecto-semestral/
 ├── Makefile
 ├── docker-compose.yml                     # PostgreSQL 16 + cluster ScyllaDB 5.4 (RF=3)
 ├── .gitignore
-├── docs/
-│   └── defensa_oral.md                    # banco de preguntas y respuestas
 ├── lab1_memoria_y_complejidad/
 │   ├── cdr_memory_profiler.c
 │   ├── escape_analyzer.go
@@ -777,7 +775,7 @@ git init -b main
 git config user.name  "Nombre Integrante 1"
 git config user.email "correo1@ejemplo.com"
 
-git add README.md Makefile .gitignore docker-compose.yml docs/
+git add README.md Makefile .gitignore docker-compose.yml
 git commit -m "chore: estructura del proyecto, Makefile y documentacion base"
 
 git add lab1_memoria_y_complejidad/
@@ -821,8 +819,7 @@ git push -u origin main
 
 ## 12. Defensa oral
 
-El banco completo de preguntas y respuestas está en
-[`docs/defensa_oral.md`](docs/defensa_oral.md). Preguntas de mayor probabilidad:
+Preguntas de mayor probabilidad:
 
 **1.er corte**
 

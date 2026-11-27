@@ -1,0 +1,57 @@
+# Binarios generados por los laboratorios
+cdr_profiler
+cdr_profiler.exe
+escape_analyzer
+escape_analyzer.exe
+motor_antifraude
+motor_antifraude.exe
+*.o
+*.out
+*.exe
+
+# Node / frontend
+node_modules/
+.next/
+.svelte-kit/
+dist/
+build/
+coverage/
+
+# Go
+vendor/
+*.test
+
+# Python
+__pycache__/
+*.py[cod]
+
+# Entornos y secretos
+.env
+.env.*
+!.env.example
+
+# Sistemas operativos / editores
+.DS_Store
+Thumbs.db
+desktop.ini
+.idea/
+.vscode/
+*.swp
+
+# Docker (datos locales, si se montan en el repo)
+pgdata/
+
+# Toolchain local portable (no versionar)
+.tools/
+
+# Rust / Cargo
+# Cargo.lock si se versiona (binarios ejecutables); target/ nunca.
+target/
+
+# Python: entornos virtuales
+.venv/
+venv/
+
+# Perfiles de rendimiento y logs de ejecucion
+*.prof
+*.log

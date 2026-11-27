@@ -10,8 +10,8 @@
 //
 //   go run -race lab7_scylladb_cql_benchmark/cmd/scylla_bench.go
 //
-// MODO CLUSTER REAL: la implementacion con gocql (LOCAL_QUORUM + TokenAware)
-// esta en lab7_scylladb_cql_benchmark/real/main.go. Ver README.
+// MODO CLUSTER REAL: exige el cluster de docker-compose y el driver gocql
+// (LOCAL_QUORUM + TokenAware); ver README, seccion 7.7.3.
 // ============================================================================
 
 package main
@@ -70,7 +70,7 @@ func percentil(ordenadas []int64, p float64) float64 {
 	if indice >= len(ordenadas) {
 		indice = len(ordenadas) - 1
 	}
-	return float64(ordenadas[indice]) / 1000.0 // micros -> ms
+	return float64(ordenadas[indice]) / 1000.0 // nanosegundos -> microsegundos
 }
 
 func main() {
@@ -108,7 +108,7 @@ func main() {
 				s := shards[shardPara(msisdn)]
 				s.insertar(msisdn, bucketFecha, idCDR)
 
-				latencias = append(latencias, time.Since(t0).Microseconds())
+				latencias = append(latencias, time.Since(t0).Nanoseconds())
 			}
 
 			latenciasPorWorker[workerID] = latencias
@@ -141,12 +141,17 @@ func main() {
 	fmt.Printf("  Eventos ingresados     : %d\n", escrituras)
 	fmt.Printf("  Tiempo total           : %v\n", duracionTotal)
 	fmt.Printf("  Throughput sostenido   : %.2f escrituras/segundo\n", throughput)
-	fmt.Printf("  Latencia P50 (mediana) : %.3f ms\n", percentil(latencias, 0.50))
-	fmt.Printf("  Latencia P95           : %.3f ms\n", percentil(latencias, 0.95))
-	fmt.Printf("  Latencia P99 (tail)    : %.3f ms\n", percentil(latencias, 0.99))
-	fmt.Printf("  Latencia maxima        : %.3f ms\n", percentil(latencias, 1.0))
+	p50 := percentil(latencias, 0.50)
+	p95 := percentil(latencias, 0.95)
+	p99 := percentil(latencias, 0.99)
+	pMax := percentil(latencias, 1.0)
+
+	fmt.Printf("  Latencia P50 (mediana) : %.2f us (%.3f ms)\n", p50, p50/1000)
+	fmt.Printf("  Latencia P95           : %.2f us (%.3f ms)\n", p95, p95/1000)
+	fmt.Printf("  Latencia P99 (tail)    : %.2f us (%.3f ms)\n", p99, p99/1000)
+	fmt.Printf("  Latencia maxima        : %.2f us (%.3f ms)\n", pMax, pMax/1000)
 
 	fmt.Println("\n  Nota: en el cluster real, P99 debe cumplir el SLA TelCo < 2.0 ms.")
-	fmt.Println("  Para medir contra ScyllaDB real: ver lab7_scylladb_cql_benchmark/real/.")
+	fmt.Println("  Para medir contra ScyllaDB real: usar el cluster de docker-compose.")
 	fmt.Println("  [OK] 0 Data Races: cada worker escribe su propio slice y cada shard tiene su Mutex.")
 }

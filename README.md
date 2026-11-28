@@ -808,7 +808,7 @@ git push -u origin main
 
 ---
 
-## 13. Estándares y referencias
+## 12. Estándares y referencias
 
 - **RFC 7231 / RFC 9110** — Semántica de métodos HTTP e idempotencia.
 - **RFC 4122** — UUID v4 para `Idempotency-Key`.

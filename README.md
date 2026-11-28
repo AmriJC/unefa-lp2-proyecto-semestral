@@ -16,11 +16,6 @@
 ---
 
 ## 1. Integrantes
-
-> El docente exige que la auditoría de Git muestre **commits reales de ambos**
-> integrantes. Cada persona debe commitear con su propia identidad configurada
-> (`git config user.name` / `user.email`); no se deben inventar autores.
-
 | # | Nombre y apellido | Cédula | Usuario GitHub |
 |---|---|---|---|
 | 1 | Mariangel Peña | `V-32125414` | `@Mpena-32125414` |
@@ -810,30 +805,6 @@ git push -u origin main
 
 ---
 
-## 12. Defensa oral
-
-Preguntas de mayor probabilidad:
-
-**1.er corte**
-
-1. ¿Por qué `CDR_Desalineado` ocupa 32 bytes si sus campos suman 17?
-2. ¿Qué diferencia hay entre un `struct` con padding y un *buffer overflow*?
-3. ¿Qué demuestra `moved to heap: s` en la salida de `-gcflags="-m"`?
-4. ¿Por qué `PUT` es idempotente y `POST` no? ¿Cómo se corrige `POST`?
-5. ¿Por qué `useMemo` no elimina el coste de reconciliación de React?
-6. ¿Qué garantiza el `Borrow Checker` que `Arc<Mutex<T>>` no garantiza por sí solo?
-
-**2.º corte**
-
-7. Demuestre que `abonados_bcnf` está en BCNF.
-8. ¿Qué son `ctid`, `xmin` y `xmax`? ¿Por qué `UPDATE` no modifica en sitio?
-9. ¿Cuándo conviene GIN y cuándo BRIN? ¿Por qué BRIN exige correlación física?
-10. ¿Por qué `W + R > N` garantiza consistencia fuerte?
-11. ¿Por qué `bucket_fecha` va en la *partition key* y no en la *clustering key*?
-12. ¿Qué problema resuelve el Outbox frente al Dual-Write?
-13. ¿Por qué `SKIP LOCKED` escala y un `SELECT ... FOR UPDATE` normal no?
-14. ¿La entrega es *at-least-once* o *exactly-once*? ¿Cómo se evita el duplicado?
-15. Si falla `T3` en la saga, ¿en qué orden se compensa y por qué?
 
 ---
 
